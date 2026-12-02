@@ -111,7 +111,7 @@ The listed sections isn't comprehensive, more may be added as needed.
 
 Pick the two smallest views that make the key point clear, one high-level and one low-level. Always include both when possible. Always use `diff` to show the intended changes and the surrounding shape that already exists. Match the diff shape to the topic.
 
-- Show logic or an algorithm as pseudocode:
+- Show logic or an algorithm as high-level pseudocode. Put each step on its own line and use indentation for branches and nesting, including in diff sketches. Do not chain steps with arrows (`->`, `→`, etc.) or mix arrow chains with line-by-line steps. Arrow notation belongs in Mermaid diagrams:
 
 ```text
 on(save)

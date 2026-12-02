@@ -4,6 +4,8 @@
 
 ### Changed
 
+- Plan-change uses one step per line with indentation in high-level pseudocode
+  instead of arrow chains, including in diff sketches.
 - Battle plan compares investigation findings when choosing a base plan and
   combines selected additions from the other plans.
 
