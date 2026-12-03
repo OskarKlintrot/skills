@@ -194,6 +194,19 @@ function Test-PrSkillCase {
     else { Write-Host "ok:   $Name" }
 }
 
+function Remove-TestPrSkillMarker {
+    param([string]$Session)
+    $hasher = [System.Security.Cryptography.SHA256]::Create()
+    try {
+        $bytes = $hasher.ComputeHash([System.Text.Encoding]::UTF8.GetBytes($Session))
+        $name = [System.BitConverter]::ToString($bytes).Replace('-', '').ToLowerInvariant()
+        Remove-Item -LiteralPath (Join-Path $markerDir "$name.loaded") -Force -ErrorAction SilentlyContinue
+    }
+    finally {
+        $hasher.Dispose()
+    }
+}
+
 $s1 = "pr-skill-tests-$PID-1"
 $s2 = "pr-skill-tests-$PID-2"
 $s3 = "pr-skill-tests-$PID-3"
@@ -201,6 +214,8 @@ $s4 = "pr-skill-tests-$PID-4"
 $s5 = "pr-skill-tests-$PID-5"
 $s6 = "pr-skill-tests-$PID-6"
 $s7 = "pr-skill-tests-$PID-7"
+$collision1 = "pr-skill-tests-$PID/collision"
+$collision2 = "pr-skill-tests-$PID`_collision"
 try {
     Test-PrSkillCase 'gh pr create without skill' $s1 'bash' (Sh 'gh pr create --title "feat: Add card" --body x') $true
     Test-PrSkillCase 'gh pr edit without skill' $s1 'powershell' (Sh 'git push; gh pr edit 12 --body x') $true
@@ -208,9 +223,12 @@ try {
     Test-PrSkillCase 'gh leading repo option' $s1 'bash' (Sh 'gh --repo owner/repo pr create --title x') $true
     Test-PrSkillCase 'gh equals repo option' $s1 'bash' (Sh 'gh --repo=owner/repo pr edit 12 --body x') $true
     Test-PrSkillCase 'gh attached repo option between subcommands' $s1 'powershell' (Sh 'gh pr -Rowner/repo edit 12 --body x') $true
+    Test-PrSkillCase 'gh leading hostname option' $s1 'bash' (Sh 'gh --hostname github.example.com pr create --title x') $true
+    Test-PrSkillCase 'gh equals hostname option' $s1 'powershell' (Sh 'gh --hostname=github.example.com pr edit 12 --body x') $true
     Test-PrSkillCase 'az leading options' $s1 'powershell' (Sh 'az --subscription subscription --output=json repos pr update --id 1') $true
     Test-PrSkillCase 'gh option value is not a subcommand' $s1 'bash' (Sh 'gh --repo pr issue create --title x') $false
     Test-PrSkillCase 'gh pr view with leading option' $s1 'bash' (Sh 'gh -R owner/repo pr view 12') $false
+    Test-PrSkillCase 'gh hostname value is not a subcommand' $s1 'bash' (Sh 'gh --hostname pr issue create --title x') $false
     Test-PrSkillCase 'gh help with leading option' $s1 'bash' (Sh 'gh --help pr create') $false
     Test-PrSkillCase 'app create_pull_request without skill' $s1 'create_pull_request' @{ title = 'feat: Add card' } $true
     Test-PrSkillCase 'GitHub MCP update without skill' $s1 'github-mcp-server-update_pull_request' @{ body = 'x' } $true
@@ -223,8 +241,12 @@ try {
 
     Test-PrSkillCase 'load pr skill' $s1 'skill' @{ skill = 'oskar-tools:pr' } $false
     Test-PrSkillCase 'gh pr create after skill' $s1 'bash' (Sh 'gh pr create --title "feat: Add card" --body x') $false
+    Test-PrSkillCase 'gh hostname create after skill' $s1 'bash' (Sh 'gh --hostname github.example.com pr create --title x') $false
     Test-PrSkillCase 'app update after skill' $s1 'update_pull_request' @{ body = 'x' } $false
     Test-PrSkillCase 'other session still denied' $s2 'create_pull_request' @{ title = 'feat: Add card' } $true
+    Test-PrSkillCase 'load pr skill for session with slash' $collision1 'skill' @{ skill = 'oskar-tools:pr' } $false
+    Test-PrSkillCase 'loaded session with slash can create' $collision1 'create_pull_request' @{ title = 'feat: Add card' } $false
+    Test-PrSkillCase 'session with underscore remains denied' $collision2 'create_pull_request' @{ title = 'feat: Add card' } $true
 
     Test-PrSkillCase 'read pr SKILL.md' $s3 'view' @{ path = (Join-Path $pluginRoot 'skills' 'pr' 'SKILL.md') } $false
     Test-PrSkillCase 'create after reading SKILL.md' $s3 'create_pull_request' @{ title = 'feat: Add card' } $false
@@ -241,7 +263,7 @@ try {
     Test-PrSkillCase 'no session id never blocks' '' 'create_pull_request' @{ title = 'feat: Add card' } $false
 }
 finally {
-    foreach ($s in $s1, $s2, $s3, $s4, $s5, $s6, $s7) { Remove-Item -LiteralPath (Join-Path $markerDir "$s.loaded") -Force -ErrorAction SilentlyContinue }
+    foreach ($s in $s1, $s2, $s3, $s4, $s5, $s6, $s7, $collision1, $collision2) { Remove-TestPrSkillMarker $s }
 }
 
 $script:count++
@@ -305,7 +327,7 @@ try {
 }
 finally {
     $env:COPILOT_HOME = $originalHome
-    Remove-Item -LiteralPath (Join-Path $markerDir "pr-skill-global-tests-$PID.loaded") -Force -ErrorAction SilentlyContinue
+    Remove-TestPrSkillMarker "pr-skill-global-tests-$PID"
     foreach ($mapping in 'hooks', 'skills') {
         if (Test-Path -LiteralPath (Join-Path $hookHome $mapping)) {
             (Get-Item -LiteralPath (Join-Path $hookHome $mapping)).Delete()

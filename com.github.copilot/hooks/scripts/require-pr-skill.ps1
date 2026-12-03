@@ -19,7 +19,15 @@ $script:StateDir = Join-Path ([System.IO.Path]::GetTempPath()) 'copilot-pr-skill
 
 function Get-MarkerPath {
     param([string]$SessionId)
-    return Join-Path $script:StateDir (($SessionId -replace '[^\w.-]', '_') + '.loaded')
+    $hasher = [System.Security.Cryptography.SHA256]::Create()
+    try {
+        $bytes = $hasher.ComputeHash([System.Text.Encoding]::UTF8.GetBytes($SessionId))
+        $name = [System.BitConverter]::ToString($bytes).Replace('-', '').ToLowerInvariant()
+        return Join-Path $script:StateDir "$name.loaded"
+    }
+    finally {
+        $hasher.Dispose()
+    }
 }
 
 function Get-ComparablePath {
@@ -75,7 +83,7 @@ function Get-NextSubcommand {
     while ($Index -lt $Tokens.Count -and $Tokens[$Index].StartsWith('-')) {
         $option = $Tokens[$Index]
         if ($option -in '-h', '--help') { return $null }
-        if (($Tool -eq 'gh' -and $option -in '-R', '--repo') -or
+        if (($Tool -eq 'gh' -and $option -in '-R', '--repo', '--hostname') -or
             ($Tool -eq 'az' -and $option -in '-o', '--output', '--query', '--subscription')) {
             $Index += 2
         }

@@ -19,6 +19,8 @@
 
 - The PR hook recognizes leading CLI options and only records reads of the
   installed PR skill.
+- PR skill load markers use the full session ID, and the hook recognizes a
+  leading `--hostname` option.
 
 ## [0.14.0] - 2026-11-27
 
