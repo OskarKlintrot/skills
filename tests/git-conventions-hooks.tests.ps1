@@ -163,14 +163,73 @@ foreach ($ruleName in 'git', 'readme') {
     else { Write-Host "ok:   no legacy $ruleName hook files" }
 }
 
-# Only command validation remains registered.
+# Registered hooks: conventions and PR skill checks before tools, PR skill load tracking after them.
 $hooks = (Get-Content -LiteralPath (Join-Path $scripts '..' 'hooks.json') -Raw | ConvertFrom-Json).hooks
 $script:count++
-if (@($hooks.PSObject.Properties.Name).Count -ne 1 -or
-    $hooks.PSObject.Properties.Name -notcontains 'preToolUse' -or $hooks.preToolUse.Count -ne 1) {
-    $failures++; Write-Host 'FAIL: only the preToolUse validation hook must be registered' -ForegroundColor Red
+$registered = @($hooks.PSObject.Properties.Name | Sort-Object) -join ','
+$preScripts = @($hooks.preToolUse | ForEach-Object { [regex]::Match($_.powershell, "'([\w-]+\.ps1)'").Groups[1].Value }) -join ','
+$postScripts = @($hooks.postToolUse | ForEach-Object { [regex]::Match($_.powershell, "'([\w-]+\.ps1)'").Groups[1].Value }) -join ','
+if ($registered -ne 'postToolUse,preToolUse' -or
+    $preScripts -ne 'enforce-git-conventions.ps1,require-pr-skill.ps1' -or
+    $postScripts -ne 'require-pr-skill.ps1') {
+    $failures++; Write-Host "FAIL: unexpected hook registration: $registered / pre=$preScripts / post=$postScripts" -ForegroundColor Red
 }
-else { Write-Host 'ok:   only preToolUse validation is registered' }
+else { Write-Host 'ok:   hook registration' }
+
+# PR skill requirement
+$requirePr = Join-Path $scripts 'require-pr-skill.ps1'
+$markerDir = Join-Path ([System.IO.Path]::GetTempPath()) 'copilot-pr-skill'
+
+function Test-PrSkillCase {
+    param([string]$Name, [string]$Session, [string]$ToolName, $ToolArgs, [bool]$ExpectDeny)
+    $script:count++
+    $payload = @{ sessionId = $Session; timestamp = 0; cwd = $PSScriptRoot; toolName = $ToolName; toolArgs = ($ToolArgs | ConvertTo-Json -Compress -Depth 5) }
+    $out = (Invoke-Hook $requirePr ($payload | ConvertTo-Json -Compress -Depth 5)) -join "`n"
+    $denied = $false
+    if ($out.Trim()) { $denied = ($out | ConvertFrom-Json).permissionDecision -eq 'deny' }
+    if ($denied -ne $ExpectDeny) {
+        $script:failures++
+        Write-Host "FAIL: $Name (expected $(if ($ExpectDeny) { 'deny' } else { 'allow' })) output: $out" -ForegroundColor Red
+    }
+    else { Write-Host "ok:   $Name" }
+}
+
+$s1 = "pr-skill-tests-$PID-1"
+$s2 = "pr-skill-tests-$PID-2"
+$s3 = "pr-skill-tests-$PID-3"
+try {
+    Test-PrSkillCase 'gh pr create without skill' $s1 'bash' (Sh 'gh pr create --title "feat: Add card" --body x') $true
+    Test-PrSkillCase 'gh pr edit without skill' $s1 'powershell' (Sh 'git push; gh pr edit 12 --body x') $true
+    Test-PrSkillCase 'az pr update without skill' $s1 'powershell' (Sh 'az repos pr update --id 1 --description x') $true
+    Test-PrSkillCase 'app create_pull_request without skill' $s1 'create_pull_request' @{ title = 'feat: Add card' } $true
+    Test-PrSkillCase 'GitHub MCP update without skill' $s1 'github-mcp-server-update_pull_request' @{ body = 'x' } $true
+    Test-PrSkillCase 'ADO create without skill' $s1 'azure-devops-repo_pull_request_write' @{ action = 'create'; title = 'feat: X' } $true
+    Test-PrSkillCase 'ADO vote without skill' $s1 'azure-devops-repo_pull_request_write' @{ action = 'vote'; vote = 'Approved' } $false
+    Test-PrSkillCase 'gh pr view without skill' $s1 'bash' (Sh 'gh pr view 12') $false
+    Test-PrSkillCase 'merge without skill' $s1 'github-mcp-server-merge_pull_request' @{ merge_method = 'squash' } $false
+    Test-PrSkillCase 'other skill does not count' $s1 'skill' @{ skill = 'git-conventions' } $false
+    Test-PrSkillCase 'still denied after other skill' $s1 'create_pull_request' @{ title = 'feat: Add card' } $true
+
+    Test-PrSkillCase 'load pr skill' $s1 'skill' @{ skill = 'oskar-tools:pr' } $false
+    Test-PrSkillCase 'gh pr create after skill' $s1 'bash' (Sh 'gh pr create --title "feat: Add card" --body x') $false
+    Test-PrSkillCase 'app update after skill' $s1 'update_pull_request' @{ body = 'x' } $false
+    Test-PrSkillCase 'other session still denied' $s2 'create_pull_request' @{ title = 'feat: Add card' } $true
+
+    Test-PrSkillCase 'read pr SKILL.md' $s3 'view' @{ path = 'C:\repo\skills\pr\SKILL.md' } $false
+    Test-PrSkillCase 'create after reading SKILL.md' $s3 'create_pull_request' @{ title = 'feat: Add card' } $false
+    Test-PrSkillCase 'no session id never blocks' '' 'create_pull_request' @{ title = 'feat: Add card' } $false
+}
+finally {
+    foreach ($s in $s1, $s2, $s3) { Remove-Item -LiteralPath (Join-Path $markerDir "$s.loaded") -Force -ErrorAction SilentlyContinue }
+}
+
+$script:count++
+$prSkill = Get-Content -LiteralPath (Join-Path $pluginRoot 'skills' 'pr' 'SKILL.md') -Raw -Encoding utf8
+if ($prSkill -notmatch '\A---\r?\nname: pr\r?\ndescription: [^\r\n]+\r?\n' -or
+    -not (Test-Path -LiteralPath (Join-Path $pluginRoot 'skills' 'pr' 'CREDITS.md'))) {
+    $failures++; Write-Host 'FAIL: pr skill must be discoverable and credited' -ForegroundColor Red
+}
+else { Write-Host 'ok:   pr skill metadata and credits' }
 
 $hookHome = Join-Path ([System.IO.Path]::GetTempPath()) "conventions-validation-tests-$PID"
 $originalHome = $env:COPILOT_HOME

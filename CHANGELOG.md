@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Added
+
+- `pr` skill for PR bodies, based on mattpocock/skills, and a hook that
+  requires it to be loaded before the agent creates or updates a pull request.
+
 ### Changed
 
 - Plan-change uses one step per line with indentation in high-level pseudocode
