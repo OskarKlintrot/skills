@@ -20,6 +20,41 @@ Use this template for writing the PR body:
 - **Before:** <screenshot/output/failing test run>
   **After:** <screenshot/output/passing test run>
 
+## Test Cases
+
+<only when the PR adds or changes automated tests; otherwise leave out this section>
+
+### <Unit | Integration | E2E | ...> — `<test project or file>`
+
+#### `<exact test name>`
+
+_File:_ `<test file>`
+
+**Tests:** <one sentence: the behavior and the expected outcome>
+
+```text
+given <setup>
+when <action>
+then <expected outcome>
+```
+
+#### `<exact test name>` (parameterized)
+
+_File: <test file>_
+
+**Tests:** <one sentence: the rule all cases share>
+
+```text
+given <setup using input>
+when <action>
+then <result equals expected>
+```
+
+| input | expected |
+| ----- | -------- |
+| <a>   | <x>      |
+| <b>   | <y>      |
+
 ## Merge Danger
 
 **Door:** <one-way or two-way>
@@ -161,6 +196,60 @@ Concrete evidence that the change works. Show a before and after.
 Screenshots are S-tier - when the environment is set up for it and the change is visual.
 
 Execution-based evidence is A-tier. Test results, console output. Show the exact test that now fails and passes, using pseudocode.
+
+### Test Cases
+
+List the automated tests this PR adds or changes, not manual testing. Leave out the section if the PR adds or changes no automated tests. Read the tests in the diff; don't describe tests that aren't there.
+
+Group tests by level (unit, integration, E2E, or whatever levels the project uses). Name each group after the level and the test project or file the tests are in.
+
+Each test case has three parts:
+
+- **Name:** the exact name from the test suite.
+- **Tests:** one sentence on the behavior covered and the expected outcome. Describe behavior, not implementation.
+- **Pseudocode:** setup, action, and expected outcome as `given` / `when` / `then`. Use the project's style (e.g. Arrange/Act/Assert) if it has one. Keep it short; no real syntax needed.
+
+For a parameterized test (e.g. xUnit `[Theory]`, NUnit `[TestCase]`, Jest `test.each`, pytest `parametrize`), mark the name with `(parameterized)`, write the pseudocode once in terms of the parameters, and list every case in a table below it with one column per parameter.
+
+Mark a changed test with `(changed)` and say what it covers now. Mention removed tests in one line with the reason.
+
+Examples:
+
+````markdown
+### Unit — `tests/Documents.Tests`
+
+#### `Save_WhenContentUnchanged_ReturnsCachedResult`
+
+_File: ./Tests/Project.UnitTests/ApplicationTests/Alarm/AmbaAlertCommandHandlerTests.cs_
+
+**Tests:** Saving unchanged content returns the cached result without writing.
+
+```text
+given a document saved with content "a"
+when save is called again with content "a"
+then the cached result is returned
+and nothing is written to storage
+```
+
+#### `Slugify_ReturnsExpectedSlug` (parameterized)
+
+_File: ./Tests/Project.UnitTests/ApplicationTests/Alarm/AmbaAlertCommandHandlerTests.cs_
+
+**Tests:** Titles become lowercase, hyphen-separated slugs without special characters.
+
+```text
+given title
+when slugify(title) is called
+then the result equals expected
+```
+
+| title           | expected        |
+| --------------- | --------------- |
+| `"Hello World"` | `"hello-world"` |
+| `"  trim me  "` | `"trim-me"`     |
+| `"Å, ä & ö!"`   | `"a-a-o"`       |
+| `""`            | `""`            |
+````
 
 ### Merge Danger
 

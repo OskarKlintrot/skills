@@ -4,7 +4,8 @@
 
 ### Added
 
-- `pr` skill for PR bodies, based on mattpocock/skills, and a hook that
+- `pr` skill for PR bodies, based on mattpocock/skills, with a section for the
+  tests the PR adds or changes, and a hook that
   requires it to be loaded before the agent creates or updates a pull request.
 
 ### Changed
