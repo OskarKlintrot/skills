@@ -2,12 +2,25 @@
 
 ## [Unreleased]
 
+### Added
+
+- `pr` skill for PR bodies, based on mattpocock/skills, with a section for the
+  tests the PR adds or changes, and a hook that
+  requires it to be loaded before the agent creates or updates a pull request.
+
 ### Changed
 
 - Plan-change uses one step per line with indentation in high-level pseudocode
   instead of arrow chains, including in diff sketches.
 - Battle plan compares investigation findings when choosing a base plan and
   combines selected additions from the other plans.
+
+### Fixed
+
+- The PR hook recognizes leading CLI options and only records reads of the
+  installed PR skill.
+- PR skill load markers use the full session ID, and the hook recognizes a
+  leading `--hostname` option.
 
 ## [0.14.0] - 2026-11-27
 

@@ -18,7 +18,7 @@ $skills = [ordered]@{
 }
 $failures = 0
 $descriptions = @{}
-$packagedSkills = @('addy-lifecycle', 'battle-plan', 'csharp-15', 'exhaustive-task', 'git-conventions', 'plan-change', 'readme-conventions')
+$packagedSkills = @('addy-lifecycle', 'battle-plan', 'csharp-15', 'exhaustive-task', 'git-conventions', 'plan-change', 'pr', 'readme-conventions')
 $packagedAgents = @('code-reviewer', 'security-auditor', 'test-engineer', 'web-performance-auditor')
 
 function Assert-Check([string]$Name, [bool]$Condition) {

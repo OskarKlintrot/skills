@@ -14,6 +14,12 @@ The `git-conventions` skill and hook apply these conventions to agent Git operat
 
 The hook checks supported agent calls involving commits, branches, and GitHub or Azure DevOps pull requests, including PR edits and merges. It does not check commands you run yourself or messages it cannot resolve, such as variable values. `fixup!`, `squash!`, and `amend!` commits are excluded. The hook requires PowerShell 7 (`pwsh`) on `PATH`; if validation fails internally, the call is allowed.
 
+## PR descriptions
+
+The `pr` skill gives a PR body template with a visual summary, before/after evidence, the automated tests the PR adds or changes, and merge danger. A hook denies agent calls that create or update a pull request (`gh pr create`/`edit`, `az repos pr create`/`update`, and the GitHub and Azure DevOps pull request tools) until the agent has loaded the skill, or read this plugin's `SKILL.md` (including through its global development mapping), in the same session. Pushes to a branch with an open PR are not checked. Load state is kept per session in the system temp folder.
+
+The skill is based on [Matt Pocock's `pr` skill](https://github.com/mattpocock/skills/tree/main/skills/engineering/pr). Credits and the MIT license notice are in `skills\pr\CREDITS.md`.
+
 ## README conventions
 
 The `readme-conventions` skill treats README files as maintained references. It follows the existing language and style, checks claims against the project, and keeps session status and one-time rollout details elsewhere.

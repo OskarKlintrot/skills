@@ -352,6 +352,9 @@ function Test-ToolCall {
     }
 }
 
+# Dot-sourcing only loads the functions above, for reuse by other hook scripts.
+if ($MyInvocation.InvocationName -eq '.') { return }
+
 try {
     [Console]::InputEncoding = [System.Text.UTF8Encoding]::new($false)
     [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
