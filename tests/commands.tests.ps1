@@ -18,7 +18,7 @@ $skills = [ordered]@{
 }
 $failures = 0
 $descriptions = @{}
-$packagedSkills = @('addy-lifecycle', 'csharp-15', 'exhaustive-task', 'git-conventions', 'readme-conventions')
+$packagedSkills = @('addy-lifecycle', 'battle-plan', 'csharp-15', 'exhaustive-task', 'git-conventions', 'plan-change', 'readme-conventions')
 $packagedAgents = @('code-reviewer', 'security-auditor', 'test-engineer', 'web-performance-auditor')
 
 function Assert-Check([string]$Name, [bool]$Condition) {
@@ -166,6 +166,10 @@ Assert-Check 'C# 15 skill has discoverable metadata and covers its feature guida
     $csharp.Contains('## 7. Memory safety model (preview)') -and
     $csharp.Contains('Only use this when the user opts in.')
 )
+$planChange = Get-Content -LiteralPath (Join-Path $root 'skills' 'plan-change' 'SKILL.md') -Raw
+Assert-Check 'Plan change skill has discoverable metadata' (
+    $planChange -match '\A---\r?\nname: plan-change\r?\ndescription: [^\r\n]+'
+)
 Assert-Check 'Exhaustive task coordinator protects user work and routes human decisions' (
     $exhaustive.Contains('agent-skills:git-workflow-and-versioning') -and
     $exhaustive.Contains('git status --porcelain') -and
@@ -202,8 +206,14 @@ try {
     Assert-Check 'Installed plugin discovers the exhaustive-task skill' (
         $LASTEXITCODE -eq 0 -and ($installedSkills -join "`n").Contains('exhaustive-task')
     )
+    Assert-Check 'Installed plugin discovers the battle-plan skill' (
+        $LASTEXITCODE -eq 0 -and ($installedSkills -join "`n").Contains('battle-plan')
+    )
     Assert-Check 'Installed plugin discovers the csharp-15 skill' (
         $LASTEXITCODE -eq 0 -and ($installedSkills -join "`n").Contains('csharp-15')
+    )
+    Assert-Check 'Installed plugin discovers the plan-change skill' (
+        $LASTEXITCODE -eq 0 -and ($installedSkills -join "`n").Contains('plan-change')
     )
     $workflowOutput = & copilot --experimental --disable-builtin-mcps --no-custom-instructions workflow run addy-lifecycle --args '{"notGoal":"invalid"}' 2>&1
     Assert-Check 'Installed lifecycle workflow loads and enforces its argument schema' (
@@ -214,6 +224,11 @@ try {
     Assert-Check 'Installed exhaustive-task workflow loads and enforces its argument schema without agents' (
         $LASTEXITCODE -eq 2 -and
         ($exhaustiveOutput -join "`n").Contains('Invalid arguments for dynamic workflow "exhaustive-task".')
+    )
+    $compareOutput = & copilot --experimental --disable-builtin-mcps --no-custom-instructions workflow run battle-plan --args '{"question":"Missing models"}' 2>&1
+    Assert-Check 'Installed battle-plan workflow loads and enforces its argument schema without agents' (
+        $LASTEXITCODE -eq 2 -and
+        ($compareOutput -join "`n").Contains('Invalid arguments for dynamic workflow "battle-plan".')
     )
 
     # PowerShell resolves npm launchers as well as native CLI installations.

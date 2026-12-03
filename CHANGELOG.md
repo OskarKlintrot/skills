@@ -1,5 +1,27 @@
 # Changelog
 
+## [Unreleased]
+
+### Changed
+
+- Plan-change uses one step per line with indentation in high-level pseudocode
+  instead of arrow chains, including in diff sketches.
+- Battle plan compares investigation findings when choosing a base plan and
+  combines selected additions from the other plans.
+
+## [0.14.0] - 2026-11-27
+
+### Changed
+
+- Plan-change describes each planned test by name, behavior, and pseudocode,
+  grouped by test level with examples for parameterized cases.
+
+## [0.13.2] - 2026-11-25
+
+### Fixed
+
+- Battle plan no longer advertises a model argument for the removed Question step.
+
 ## [0.10.3] - 2026-11-06
 
 ### Fixed
