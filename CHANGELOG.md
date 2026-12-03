@@ -15,6 +15,11 @@
 - Battle plan compares investigation findings when choosing a base plan and
   combines selected additions from the other plans.
 
+### Fixed
+
+- The PR hook recognizes leading CLI options and only records reads of the
+  installed PR skill.
+
 ## [0.14.0] - 2026-11-27
 
 ### Changed

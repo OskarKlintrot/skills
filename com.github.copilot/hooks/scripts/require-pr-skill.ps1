@@ -22,19 +22,69 @@ function Get-MarkerPath {
     return Join-Path $script:StateDir (($SessionId -replace '[^\w.-]', '_') + '.loaded')
 }
 
+function Get-ComparablePath {
+    param([string]$Path)
+    $fullPath = [System.IO.Path]::GetFullPath($Path)
+    if ($IsWindows -and $fullPath.StartsWith('\\?\', [StringComparison]::OrdinalIgnoreCase)) {
+        if ($fullPath.StartsWith('\\?\UNC\', [StringComparison]::OrdinalIgnoreCase)) {
+            return '\\' + $fullPath.Substring(8)
+        }
+        return $fullPath.Substring(4)
+    }
+    return $fullPath
+}
+
+function Test-PrSkillPath {
+    param([string]$Path, [string]$Cwd)
+    if ($Path -match '^[a-zA-Z][a-zA-Z0-9+.-]*://') { return $false }
+
+    $hookDirectory = Get-Item -LiteralPath (Split-Path $PSScriptRoot -Parent)
+    $target = $hookDirectory.ResolveLinkTarget($true)
+    if ($target) { $hookDirectory = $target }
+    $skillsDirectory = Get-ComparablePath (Join-Path $hookDirectory.FullName '..' '..' 'skills')
+    $candidate = Get-ComparablePath ([System.IO.Path]::GetFullPath($Path, $Cwd))
+    $comparison = if ($IsWindows) { [StringComparison]::OrdinalIgnoreCase } else { [StringComparison]::Ordinal }
+    if ([string]::Equals($candidate, (Join-Path $skillsDirectory 'pr' 'SKILL.md'), $comparison)) { return $true }
+
+    $homeDir = if ($env:COPILOT_HOME) { $env:COPILOT_HOME } else { Join-Path $HOME '.copilot' }
+    $globalSkills = Get-Item -LiteralPath (Join-Path $homeDir 'skills') -ErrorAction SilentlyContinue
+    if ($globalSkills) {
+        $target = $globalSkills.ResolveLinkTarget($true)
+        if ($target -and [string]::Equals((Get-ComparablePath $target.FullName), $skillsDirectory, $comparison)) {
+            return [string]::Equals($candidate, (Get-ComparablePath (Join-Path $globalSkills.FullName 'pr' 'SKILL.md')), $comparison)
+        }
+    }
+    return $false
+}
+
 function Test-PrSkillLoad {
-    param([string]$ToolName, $ToolArgs)
+    param([string]$ToolName, $ToolArgs, [string]$Cwd)
     if ($ToolName -match '^(?i)skill$') {
         $skill = Get-ArgString $ToolArgs @('skill', 'name')
         if ($skill -and $skill.Trim() -match '^(?i)(pr|oskar-tools:pr)$') { return $true }
-        $uri = Get-ArgString $ToolArgs @('uri')
-        if ($uri -and $uri -match '(?i)(^|[\\/])skills[\\/]pr[\\/]SKILL\.md$') { return $true }
     }
     elseif ($ToolName -match '^(?i)(view|read)$') {
         $path = Get-ArgString $ToolArgs @('path', 'file_path', 'filePath')
-        if ($path -and $path -match '(?i)(^|[\\/])skills[\\/]pr[\\/]SKILL\.md$') { return $true }
+        if ($path -and (Test-PrSkillPath -Path $path -Cwd $Cwd)) { return $true }
     }
     return $false
+}
+
+function Get-NextSubcommand {
+    param([string[]]$Tokens, [int]$Index, [string]$Tool)
+    while ($Index -lt $Tokens.Count -and $Tokens[$Index].StartsWith('-')) {
+        $option = $Tokens[$Index]
+        if ($option -in '-h', '--help') { return $null }
+        if (($Tool -eq 'gh' -and $option -in '-R', '--repo') -or
+            ($Tool -eq 'az' -and $option -in '-o', '--output', '--query', '--subscription')) {
+            $Index += 2
+        }
+        else {
+            $Index++
+        }
+    }
+    if ($Index -ge $Tokens.Count) { return $null }
+    return @{ Value = $Tokens[$Index]; Next = $Index + 1 }
 }
 
 function Test-ShellPrChange {
@@ -43,8 +93,20 @@ function Test-ShellPrChange {
         $tokens = @($segment | Where-Object { $_ -notmatch '^[A-Za-z_][A-Za-z0-9_]*=' })
         if ($tokens.Count -lt 3) { continue }
         switch (Get-CommandBaseName $tokens[0]) {
-            'gh' { if ($tokens[1] -eq 'pr' -and $tokens[2] -in 'create', 'new', 'edit') { return $true } }
-            'az' { if ($tokens.Count -ge 4 -and $tokens[1] -eq 'repos' -and $tokens[2] -eq 'pr' -and $tokens[3] -in 'create', 'update') { return $true } }
+            'gh' {
+                $first = Get-NextSubcommand $tokens 1 'gh'
+                if (-not $first -or $first.Value -ne 'pr') { break }
+                $action = Get-NextSubcommand $tokens $first.Next 'gh'
+                if ($action -and $action.Value -in 'create', 'new', 'edit') { return $true }
+            }
+            'az' {
+                $first = Get-NextSubcommand $tokens 1 'az'
+                if (-not $first -or $first.Value -ne 'repos') { break }
+                $second = Get-NextSubcommand $tokens $first.Next 'az'
+                if (-not $second -or $second.Value -ne 'pr') { break }
+                $action = Get-NextSubcommand $tokens $second.Next 'az'
+                if ($action -and $action.Value -in 'create', 'update') { return $true }
+            }
         }
     }
     return $false
@@ -79,11 +141,12 @@ try {
         try { $toolArgs = $toolArgs | ConvertFrom-Json } catch { $toolArgs = $null }
     }
     $sessionId = if ($props['sessionId']) { $data.sessionId } elseif ($props['session_id']) { $data.session_id } else { $null }
+    $cwd = if ($props['cwd'] -and $data.cwd) { $data.cwd } else { (Get-Location).Path }
     # Without a session id the skill load cannot be tracked, so never block.
     if ($null -eq $toolArgs -or -not $sessionId) { exit 0 }
 
     $marker = Get-MarkerPath $sessionId
-    if (Test-PrSkillLoad -ToolName $toolName -ToolArgs $toolArgs) {
+    if (Test-PrSkillLoad -ToolName $toolName -ToolArgs $toolArgs -Cwd $cwd) {
         New-Item -ItemType Directory -Force $script:StateDir | Out-Null
         Set-Content -LiteralPath $marker -Value '' -NoNewline
         Get-ChildItem -LiteralPath $script:StateDir -Filter '*.loaded' |

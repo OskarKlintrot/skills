@@ -181,9 +181,9 @@ $requirePr = Join-Path $scripts 'require-pr-skill.ps1'
 $markerDir = Join-Path ([System.IO.Path]::GetTempPath()) 'copilot-pr-skill'
 
 function Test-PrSkillCase {
-    param([string]$Name, [string]$Session, [string]$ToolName, $ToolArgs, [bool]$ExpectDeny)
+    param([string]$Name, [string]$Session, [string]$ToolName, $ToolArgs, [bool]$ExpectDeny, [string]$Cwd = $pluginRoot)
     $script:count++
-    $payload = @{ sessionId = $Session; timestamp = 0; cwd = $PSScriptRoot; toolName = $ToolName; toolArgs = ($ToolArgs | ConvertTo-Json -Compress -Depth 5) }
+    $payload = @{ sessionId = $Session; timestamp = 0; cwd = $Cwd; toolName = $ToolName; toolArgs = ($ToolArgs | ConvertTo-Json -Compress -Depth 5) }
     $out = (Invoke-Hook $requirePr ($payload | ConvertTo-Json -Compress -Depth 5)) -join "`n"
     $denied = $false
     if ($out.Trim()) { $denied = ($out | ConvertFrom-Json).permissionDecision -eq 'deny' }
@@ -197,10 +197,21 @@ function Test-PrSkillCase {
 $s1 = "pr-skill-tests-$PID-1"
 $s2 = "pr-skill-tests-$PID-2"
 $s3 = "pr-skill-tests-$PID-3"
+$s4 = "pr-skill-tests-$PID-4"
+$s5 = "pr-skill-tests-$PID-5"
+$s6 = "pr-skill-tests-$PID-6"
+$s7 = "pr-skill-tests-$PID-7"
 try {
     Test-PrSkillCase 'gh pr create without skill' $s1 'bash' (Sh 'gh pr create --title "feat: Add card" --body x') $true
     Test-PrSkillCase 'gh pr edit without skill' $s1 'powershell' (Sh 'git push; gh pr edit 12 --body x') $true
     Test-PrSkillCase 'az pr update without skill' $s1 'powershell' (Sh 'az repos pr update --id 1 --description x') $true
+    Test-PrSkillCase 'gh leading repo option' $s1 'bash' (Sh 'gh --repo owner/repo pr create --title x') $true
+    Test-PrSkillCase 'gh equals repo option' $s1 'bash' (Sh 'gh --repo=owner/repo pr edit 12 --body x') $true
+    Test-PrSkillCase 'gh attached repo option between subcommands' $s1 'powershell' (Sh 'gh pr -Rowner/repo edit 12 --body x') $true
+    Test-PrSkillCase 'az leading options' $s1 'powershell' (Sh 'az --subscription subscription --output=json repos pr update --id 1') $true
+    Test-PrSkillCase 'gh option value is not a subcommand' $s1 'bash' (Sh 'gh --repo pr issue create --title x') $false
+    Test-PrSkillCase 'gh pr view with leading option' $s1 'bash' (Sh 'gh -R owner/repo pr view 12') $false
+    Test-PrSkillCase 'gh help with leading option' $s1 'bash' (Sh 'gh --help pr create') $false
     Test-PrSkillCase 'app create_pull_request without skill' $s1 'create_pull_request' @{ title = 'feat: Add card' } $true
     Test-PrSkillCase 'GitHub MCP update without skill' $s1 'github-mcp-server-update_pull_request' @{ body = 'x' } $true
     Test-PrSkillCase 'ADO create without skill' $s1 'azure-devops-repo_pull_request_write' @{ action = 'create'; title = 'feat: X' } $true
@@ -215,12 +226,22 @@ try {
     Test-PrSkillCase 'app update after skill' $s1 'update_pull_request' @{ body = 'x' } $false
     Test-PrSkillCase 'other session still denied' $s2 'create_pull_request' @{ title = 'feat: Add card' } $true
 
-    Test-PrSkillCase 'read pr SKILL.md' $s3 'view' @{ path = 'C:\repo\skills\pr\SKILL.md' } $false
+    Test-PrSkillCase 'read pr SKILL.md' $s3 'view' @{ path = (Join-Path $pluginRoot 'skills' 'pr' 'SKILL.md') } $false
     Test-PrSkillCase 'create after reading SKILL.md' $s3 'create_pull_request' @{ title = 'feat: Add card' } $false
+    Test-PrSkillCase 'read relative pr SKILL.md' $s4 'read' @{ path = (Join-Path 'skills' 'pr' 'SKILL.md') } $false
+    Test-PrSkillCase 'create after reading relative SKILL.md' $s4 'create_pull_request' @{ title = 'feat: Add card' } $false
+    Test-PrSkillCase 'read unrelated skill path' $s5 'view' @{ path = (Join-Path $PSScriptRoot 'other' 'skills' 'pr' 'SKILL.md') } $false
+    Test-PrSkillCase 'unrelated skill path does not unlock' $s5 'create_pull_request' @{ title = 'feat: Add card' } $true
+    Test-PrSkillCase 'load remote skill URI' $s6 'skill' @{ server = 'other'; uri = 'https://example.invalid/skills/pr/SKILL.md' } $false
+    Test-PrSkillCase 'remote skill URI does not unlock' $s6 'create_pull_request' @{ title = 'feat: Add card' } $true
+    if ($IsWindows) {
+        Test-PrSkillCase 'read extended Windows skill path' $s7 'view' @{ path = ('\\?\' + (Join-Path $pluginRoot 'skills' 'pr' 'SKILL.md')) } $false
+        Test-PrSkillCase 'create after reading extended Windows path' $s7 'create_pull_request' @{ title = 'feat: Add card' } $false
+    }
     Test-PrSkillCase 'no session id never blocks' '' 'create_pull_request' @{ title = 'feat: Add card' } $false
 }
 finally {
-    foreach ($s in $s1, $s2, $s3) { Remove-Item -LiteralPath (Join-Path $markerDir "$s.loaded") -Force -ErrorAction SilentlyContinue }
+    foreach ($s in $s1, $s2, $s3, $s4, $s5, $s6, $s7) { Remove-Item -LiteralPath (Join-Path $markerDir "$s.loaded") -Force -ErrorAction SilentlyContinue }
 }
 
 $script:count++
@@ -237,6 +258,7 @@ New-Item -ItemType Directory -Path $hookHome -ErrorAction Stop | Out-Null
 try {
     $linkType = if ($IsWindows) { 'Junction' } else { 'SymbolicLink' }
     New-Item -ItemType $linkType -Path (Join-Path $hookHome 'hooks') -Target (Get-Item (Join-Path $scripts '..')).FullName -ErrorAction Stop | Out-Null
+    New-Item -ItemType $linkType -Path (Join-Path $hookHome 'skills') -Target (Join-Path $pluginRoot 'skills') -ErrorAction Stop | Out-Null
     $env:COPILOT_HOME = $hookHome
     foreach ($route in 'plugin', 'global') {
         $command = $hooks.preToolUse[0].powershell
@@ -261,11 +283,33 @@ try {
             else { Write-Host "ok:   $route validation for '$subject'" }
         }
     }
+    $globalSession = "pr-skill-global-tests-$PID"
+    $loadCommand = $hooks.postToolUse[0].powershell
+    $checkCommand = $hooks.preToolUse[1].powershell
+    $payload = @{
+        sessionId = $globalSession; cwd = $pluginRoot; toolName = 'view'
+        toolArgs = (@{ path = (Join-Path $hookHome 'skills' 'pr' 'SKILL.md') } | ConvertTo-Json -Compress)
+    } | ConvertTo-Json -Compress
+    $output = ($payload | & pwsh -NoProfile -NonInteractive -Command $loadCommand) -join "`n"
+    $loadExit = $LASTEXITCODE
+    $payload = @{
+        sessionId = $globalSession; cwd = $pluginRoot; toolName = 'create_pull_request'
+        toolArgs = (@{ title = 'feat: Add card' } | ConvertTo-Json -Compress)
+    } | ConvertTo-Json -Compress
+    $output = ($payload | & pwsh -NoProfile -NonInteractive -Command $checkCommand) -join "`n"
+    $script:count++
+    if ($loadExit -ne 0 -or $LASTEXITCODE -ne 0 -or $output.Trim()) {
+        $failures++; Write-Host "FAIL: mapped global PR skill must unlock the hook: $output" -ForegroundColor Red
+    }
+    else { Write-Host 'ok:   mapped global PR skill unlocks the hook' }
 }
 finally {
     $env:COPILOT_HOME = $originalHome
-    if (Test-Path -LiteralPath (Join-Path $hookHome 'hooks')) {
-        (Get-Item -LiteralPath (Join-Path $hookHome 'hooks')).Delete()
+    Remove-Item -LiteralPath (Join-Path $markerDir "pr-skill-global-tests-$PID.loaded") -Force -ErrorAction SilentlyContinue
+    foreach ($mapping in 'hooks', 'skills') {
+        if (Test-Path -LiteralPath (Join-Path $hookHome $mapping)) {
+            (Get-Item -LiteralPath (Join-Path $hookHome $mapping)).Delete()
+        }
     }
     Remove-Item -LiteralPath $hookHome -Force
 }
