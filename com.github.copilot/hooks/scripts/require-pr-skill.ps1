@@ -26,13 +26,13 @@ function Test-PrSkillLoad {
     param([string]$ToolName, $ToolArgs)
     if ($ToolName -match '^(?i)skill$') {
         $skill = Get-ArgString $ToolArgs @('skill', 'name')
-        if ($skill -and $skill.Trim() -match '^(?i)([\w.-]+:)?pr$') { return $true }
+        if ($skill -and $skill.Trim() -match '^(?i)(pr|oskar-tools:pr)$') { return $true }
         $uri = Get-ArgString $ToolArgs @('uri')
-        if ($uri -and $uri -match '(?i)(^|[\\/])pr[\\/]SKILL\.md$') { return $true }
+        if ($uri -and $uri -match '(?i)(^|[\\/])skills[\\/]pr[\\/]SKILL\.md$') { return $true }
     }
     elseif ($ToolName -match '^(?i)(view|read)$') {
         $path = Get-ArgString $ToolArgs @('path', 'file_path', 'filePath')
-        if ($path -and $path -match '(?i)(^|[\\/])pr[\\/]SKILL\.md$') { return $true }
+        if ($path -and $path -match '(?i)(^|[\\/])skills[\\/]pr[\\/]SKILL\.md$') { return $true }
     }
     return $false
 }
