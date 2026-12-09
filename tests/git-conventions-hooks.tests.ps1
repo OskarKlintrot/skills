@@ -267,9 +267,9 @@ finally {
 }
 
 $script:count++
-$prSkill = Get-Content -LiteralPath (Join-Path $pluginRoot 'skills' 'pr' 'SKILL.md') -Raw -Encoding utf8
-if ($prSkill -notmatch '\A---\r?\nname: pr\r?\ndescription: [^\r\n]+\r?\n' -or
-    -not (Test-Path -LiteralPath (Join-Path $pluginRoot 'skills' 'pr' 'CREDITS.md'))) {
+$prSkill = Get-Content -LiteralPath (Join-Path $pluginRoot 'skills' 'pr-description' 'SKILL.md') -Raw -Encoding utf8
+if ($prSkill -notmatch '\A---\r?\nname: pr-description\r?\ndescription: [^\r\n]+\r?\n' -or
+    -not (Test-Path -LiteralPath (Join-Path $pluginRoot 'skills' 'pr-description' 'CREDITS.md'))) {
     $failures++; Write-Host 'FAIL: pr skill must be discoverable and credited' -ForegroundColor Red
 }
 else { Write-Host 'ok:   pr skill metadata and credits' }
