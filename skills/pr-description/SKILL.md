@@ -1,6 +1,6 @@
 ---
-name: pr
-description: "Use when writing a PR body."
+name: pr-description
+description: "Use when writing a PR body or description. Use when opening a pull request. Use when updating a pull request."
 metadata:
   credits:
     skill: pr
@@ -10,7 +10,7 @@ metadata:
 
 Use this template for writing the PR body:
 
-```markdown
+````markdown
 ## Summary
 
 <diagram, diff-sketch, or tree>
@@ -64,11 +64,11 @@ then <result equals expected>
 **Blast Radius:** <one-word description>
 
 <optional: potential ramifications of merge>
-```
+````
 
 ## Sections
 
-Skip all preambles and keep prose brief. Use the user's domain language from `GLOSSARY.md`.
+Skip all preambles and keep prose brief. Use the user's domain language from `GLOSSARY.md`. Always keep the body focused on changes against the base branch and never against internal changes in the feature branch.
 
 ### Summary
 
