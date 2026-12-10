@@ -1,5 +1,5 @@
 #Requires -Version 7
-# Dependency-free tests for the conventions hooks. Run: pwsh -NoProfile -File tests/git-conventions-hooks.tests.ps1
+# Dependency-free tests for the hooks. Run: pwsh -NoProfile -File tests\hooks.tests.ps1
 $ErrorActionPreference = 'Stop'
 $scripts = Join-Path $PSScriptRoot '..' 'com.github.copilot' 'hooks' 'scripts'
 $enforce = Join-Path $scripts 'enforce-git-conventions.ps1'
@@ -180,14 +180,46 @@ else { Write-Host 'ok:   hook registration' }
 $requirePr = Join-Path $scripts 'require-pr-skill.ps1'
 $markerDir = Join-Path ([System.IO.Path]::GetTempPath()) 'copilot-pr-skill'
 
+# The PR hook must work when packaged with the shared parser but without the conventions hook.
+$script:count++
+$sharedParser = Join-Path $scripts 'shell-parsing.ps1'
+$isolatedHooks = Join-Path ([System.IO.Path]::GetTempPath()) "isolated-pr-hook-$([guid]::NewGuid())"
+try {
+    New-Item -ItemType Directory -Path $isolatedHooks | Out-Null
+    Copy-Item -LiteralPath $requirePr -Destination $isolatedHooks
+    if (Test-Path -LiteralPath $sharedParser) {
+        Copy-Item -LiteralPath $sharedParser -Destination $isolatedHooks
+        $payload = @{
+            sessionId = [guid]::NewGuid().ToString()
+            toolName = 'powershell'
+            toolArgs = (@{ command = 'gh pr create --title x' } | ConvertTo-Json -Compress)
+        } | ConvertTo-Json -Compress
+        $output = (Invoke-Hook (Join-Path $isolatedHooks 'require-pr-skill.ps1') $payload) -join "`n"
+        $passed = $LASTEXITCODE -eq 0 -and $output.Trim() -and
+            ($output | ConvertFrom-Json).permissionDecision -eq 'deny'
+    }
+    else { $passed = $false }
+    if ($passed) { Write-Host 'ok:   PR hook works without conventions hook script' }
+    else { $failures++; Write-Host 'FAIL: PR hook must work without conventions hook script' -ForegroundColor Red }
+}
+finally {
+    Remove-Item -LiteralPath $isolatedHooks -Recurse -Force
+}
+
 function Test-PrSkillCase {
     param([string]$Name, [string]$Session, [string]$ToolName, $ToolArgs, [bool]$ExpectDeny, [string]$Cwd = $pluginRoot)
     $script:count++
     $payload = @{ sessionId = $Session; timestamp = 0; cwd = $Cwd; toolName = $ToolName; toolArgs = ($ToolArgs | ConvertTo-Json -Compress -Depth 5) }
     $out = (Invoke-Hook $requirePr ($payload | ConvertTo-Json -Compress -Depth 5)) -join "`n"
     $denied = $false
-    if ($out.Trim()) { $denied = ($out | ConvertFrom-Json).permissionDecision -eq 'deny' }
-    if ($denied -ne $ExpectDeny) {
+    $reason = ''
+    if ($out.Trim()) {
+        $decision = $out | ConvertFrom-Json
+        $denied = $decision.permissionDecision -eq 'deny'
+        $reason = $decision.permissionDecisionReason
+    }
+    if ($denied -ne $ExpectDeny -or ($denied -and
+        ($reason -notmatch 'pr-description' -or $reason -notmatch 'skills/pr-description/SKILL\.md'))) {
         $script:failures++
         Write-Host "FAIL: $Name (expected $(if ($ExpectDeny) { 'deny' } else { 'allow' })) output: $out" -ForegroundColor Red
     }
@@ -214,6 +246,7 @@ $s4 = "pr-skill-tests-$PID-4"
 $s5 = "pr-skill-tests-$PID-5"
 $s6 = "pr-skill-tests-$PID-6"
 $s7 = "pr-skill-tests-$PID-7"
+$s8 = "pr-skill-tests-$PID-8"
 $collision1 = "pr-skill-tests-$PID/collision"
 $collision2 = "pr-skill-tests-$PID`_collision"
 try {
@@ -238,32 +271,36 @@ try {
     Test-PrSkillCase 'merge without skill' $s1 'github-mcp-server-merge_pull_request' @{ merge_method = 'squash' } $false
     Test-PrSkillCase 'other skill does not count' $s1 'skill' @{ skill = 'git-conventions' } $false
     Test-PrSkillCase 'still denied after other skill' $s1 'create_pull_request' @{ title = 'feat: Add card' } $true
+    Test-PrSkillCase 'old skill name does not count' $s2 'skill' @{ skill = 'oskar-tools:pr' } $false
+    Test-PrSkillCase 'still denied after old skill name' $s2 'create_pull_request' @{ title = 'feat: Add card' } $true
 
-    Test-PrSkillCase 'load pr skill' $s1 'skill' @{ skill = 'oskar-tools:pr' } $false
+    Test-PrSkillCase 'load pr-description skill' $s1 'skill' @{ skill = 'oskar-tools:pr-description' } $false
     Test-PrSkillCase 'gh pr create after skill' $s1 'bash' (Sh 'gh pr create --title "feat: Add card" --body x') $false
     Test-PrSkillCase 'gh hostname create after skill' $s1 'bash' (Sh 'gh --hostname github.example.com pr create --title x') $false
     Test-PrSkillCase 'app update after skill' $s1 'update_pull_request' @{ body = 'x' } $false
     Test-PrSkillCase 'other session still denied' $s2 'create_pull_request' @{ title = 'feat: Add card' } $true
-    Test-PrSkillCase 'load pr skill for session with slash' $collision1 'skill' @{ skill = 'oskar-tools:pr' } $false
+    Test-PrSkillCase 'load pr-description skill for session with slash' $collision1 'skill' @{ skill = 'oskar-tools:pr-description' } $false
     Test-PrSkillCase 'loaded session with slash can create' $collision1 'create_pull_request' @{ title = 'feat: Add card' } $false
     Test-PrSkillCase 'session with underscore remains denied' $collision2 'create_pull_request' @{ title = 'feat: Add card' } $true
 
-    Test-PrSkillCase 'read pr SKILL.md' $s3 'view' @{ path = (Join-Path $pluginRoot 'skills' 'pr' 'SKILL.md') } $false
+    Test-PrSkillCase 'load unqualified pr-description skill' $s8 'skill' @{ skill = 'pr-description' } $false
+    Test-PrSkillCase 'create after unqualified skill' $s8 'create_pull_request' @{ title = 'feat: Add card' } $false
+    Test-PrSkillCase 'read pr-description SKILL.md' $s3 'view' @{ path = (Join-Path $pluginRoot 'skills' 'pr-description' 'SKILL.md') } $false
     Test-PrSkillCase 'create after reading SKILL.md' $s3 'create_pull_request' @{ title = 'feat: Add card' } $false
-    Test-PrSkillCase 'read relative pr SKILL.md' $s4 'read' @{ path = (Join-Path 'skills' 'pr' 'SKILL.md') } $false
+    Test-PrSkillCase 'read relative pr-description SKILL.md' $s4 'read' @{ path = (Join-Path 'skills' 'pr-description' 'SKILL.md') } $false
     Test-PrSkillCase 'create after reading relative SKILL.md' $s4 'create_pull_request' @{ title = 'feat: Add card' } $false
-    Test-PrSkillCase 'read unrelated skill path' $s5 'view' @{ path = (Join-Path $PSScriptRoot 'other' 'skills' 'pr' 'SKILL.md') } $false
+    Test-PrSkillCase 'read unrelated skill path' $s5 'view' @{ path = (Join-Path $PSScriptRoot 'other' 'skills' 'pr-description' 'SKILL.md') } $false
     Test-PrSkillCase 'unrelated skill path does not unlock' $s5 'create_pull_request' @{ title = 'feat: Add card' } $true
     Test-PrSkillCase 'load remote skill URI' $s6 'skill' @{ server = 'other'; uri = 'https://example.invalid/skills/pr/SKILL.md' } $false
     Test-PrSkillCase 'remote skill URI does not unlock' $s6 'create_pull_request' @{ title = 'feat: Add card' } $true
     if ($IsWindows) {
-        Test-PrSkillCase 'read extended Windows skill path' $s7 'view' @{ path = ('\\?\' + (Join-Path $pluginRoot 'skills' 'pr' 'SKILL.md')) } $false
+        Test-PrSkillCase 'read extended Windows skill path' $s7 'view' @{ path = ('\\?\' + (Join-Path $pluginRoot 'skills' 'pr-description' 'SKILL.md')) } $false
         Test-PrSkillCase 'create after reading extended Windows path' $s7 'create_pull_request' @{ title = 'feat: Add card' } $false
     }
     Test-PrSkillCase 'no session id never blocks' '' 'create_pull_request' @{ title = 'feat: Add card' } $false
 }
 finally {
-    foreach ($s in $s1, $s2, $s3, $s4, $s5, $s6, $s7, $collision1, $collision2) { Remove-TestPrSkillMarker $s }
+    foreach ($s in $s1, $s2, $s3, $s4, $s5, $s6, $s7, $s8, $collision1, $collision2) { Remove-TestPrSkillMarker $s }
 }
 
 $script:count++
@@ -310,7 +347,7 @@ try {
     $checkCommand = $hooks.preToolUse[1].powershell
     $payload = @{
         sessionId = $globalSession; cwd = $pluginRoot; toolName = 'view'
-        toolArgs = (@{ path = (Join-Path $hookHome 'skills' 'pr' 'SKILL.md') } | ConvertTo-Json -Compress)
+        toolArgs = (@{ path = (Join-Path $hookHome 'skills' 'pr-description' 'SKILL.md') } | ConvertTo-Json -Compress)
     } | ConvertTo-Json -Compress
     $output = ($payload | & pwsh -NoProfile -NonInteractive -Command $loadCommand) -join "`n"
     $loadExit = $LASTEXITCODE

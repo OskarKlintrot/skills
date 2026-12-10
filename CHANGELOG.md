@@ -4,7 +4,7 @@
 
 ### Added
 
-- `pr` skill for PR bodies, based on mattpocock/skills, with a section for the
+- `pr-description` skill for PR bodies, based on mattpocock/skills, with a section for the
   tests the PR adds or changes, and a hook that
   requires it to be loaded before the agent creates or updates a pull request.
 
@@ -17,6 +17,7 @@
 
 ### Fixed
 
+- The PR hook recognizes the renamed `pr-description` skill and its file path.
 - The PR hook recognizes leading CLI options and only records reads of the
   installed PR skill.
 - PR skill load markers use the full session ID, and the hook recognizes a

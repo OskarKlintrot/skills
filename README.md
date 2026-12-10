@@ -16,9 +16,9 @@ The hook checks supported agent calls involving commits, branches, and GitHub or
 
 ## PR descriptions
 
-The `pr` skill gives a PR body template with a visual summary, before/after evidence, the automated tests the PR adds or changes, and merge danger. A hook denies agent calls that create or update a pull request (`gh pr create`/`edit`, `az repos pr create`/`update`, and the GitHub and Azure DevOps pull request tools) until the agent has loaded the skill, or read this plugin's `SKILL.md` (including through its global development mapping), in the same session. Pushes to a branch with an open PR are not checked. Load state is kept per session in the system temp folder.
+The `pr-description` skill gives a PR body template with a visual summary, before/after evidence, the automated tests the PR adds or changes, and merge danger. A hook denies agent calls that create or update a pull request (`gh pr create`/`edit`, `az repos pr create`/`update`, and the GitHub and Azure DevOps pull request tools) until the agent has loaded the skill, or read this plugin's `SKILL.md` (including through its global development mapping), in the same session. Pushes to a branch with an open PR are not checked. Load state is kept per session in the system temp folder.
 
-The skill is based on [Matt Pocock's `pr` skill](https://github.com/mattpocock/skills/tree/main/skills/engineering/pr). Credits and the MIT license notice are in `skills\pr\CREDITS.md`.
+The skill is based on [Matt Pocock's `pr` skill](https://github.com/mattpocock/skills/tree/main/skills/engineering/pr). Credits and the MIT license notice are in `skills\pr-description\CREDITS.md`.
 
 ## README conventions
 
@@ -256,7 +256,7 @@ Verification and review depend on agent reports and are not independent proof of
 Run the plugin checks from the repository root:
 
 ```powershell
-pwsh -NoProfile -File tests\git-conventions-hooks.tests.ps1
+pwsh -NoProfile -File tests\hooks.tests.ps1
 pwsh -NoProfile -File tests\commands.tests.ps1
 node --test tests\lifecycle.tests.mjs tests\exhaustive-task.tests.mjs tests\battle-plan.tests.mjs
 ```

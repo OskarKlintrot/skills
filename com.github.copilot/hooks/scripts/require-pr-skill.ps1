@@ -1,5 +1,5 @@
 #Requires -Version 7
-# Requires the `pr` skill (skills/pr/SKILL.md) to be loaded before the agent creates or updates a pull request.
+# Requires the `pr-description` skill (skills/pr-description/SKILL.md) to be loaded before the agent creates or updates a pull request.
 # postToolUse on `skill`/`view`: records that the skill was loaded in this session.
 # preToolUse on shell and pull request tools: denies PR create/update calls until it has been loaded.
 # Prints nothing (default permission flow) when the call is fine, unrelated, or cannot be parsed.
@@ -10,10 +10,7 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
-# Reuses the shell parsing helpers; the dot-sourced script's own param block would reset $Payload.
-$inputPayload = $Payload
-. (Join-Path $PSScriptRoot 'enforce-git-conventions.ps1')
-$Payload = $inputPayload
+. (Join-Path $PSScriptRoot 'shell-parsing.ps1')
 
 $script:StateDir = Join-Path ([System.IO.Path]::GetTempPath()) 'copilot-pr-skill'
 
@@ -52,14 +49,14 @@ function Test-PrSkillPath {
     $skillsDirectory = Get-ComparablePath (Join-Path $hookDirectory.FullName '..' '..' 'skills')
     $candidate = Get-ComparablePath ([System.IO.Path]::GetFullPath($Path, $Cwd))
     $comparison = if ($IsWindows) { [StringComparison]::OrdinalIgnoreCase } else { [StringComparison]::Ordinal }
-    if ([string]::Equals($candidate, (Join-Path $skillsDirectory 'pr' 'SKILL.md'), $comparison)) { return $true }
+    if ([string]::Equals($candidate, (Join-Path $skillsDirectory 'pr-description' 'SKILL.md'), $comparison)) { return $true }
 
     $homeDir = if ($env:COPILOT_HOME) { $env:COPILOT_HOME } else { Join-Path $HOME '.copilot' }
     $globalSkills = Get-Item -LiteralPath (Join-Path $homeDir 'skills') -ErrorAction SilentlyContinue
     if ($globalSkills) {
         $target = $globalSkills.ResolveLinkTarget($true)
         if ($target -and [string]::Equals((Get-ComparablePath $target.FullName), $skillsDirectory, $comparison)) {
-            return [string]::Equals($candidate, (Get-ComparablePath (Join-Path $globalSkills.FullName 'pr' 'SKILL.md')), $comparison)
+            return [string]::Equals($candidate, (Get-ComparablePath (Join-Path $globalSkills.FullName 'pr-description' 'SKILL.md')), $comparison)
         }
     }
     return $false
@@ -69,7 +66,7 @@ function Test-PrSkillLoad {
     param([string]$ToolName, $ToolArgs, [string]$Cwd)
     if ($ToolName -match '^(?i)skill$') {
         $skill = Get-ArgString $ToolArgs @('skill', 'name')
-        if ($skill -and $skill.Trim() -match '^(?i)(pr|oskar-tools:pr)$') { return $true }
+        if ($skill -and $skill.Trim() -match '^(?i)(pr-description|oskar-tools:pr-description)$') { return $true }
     }
     elseif ($ToolName -match '^(?i)(view|read)$') {
         $path = Get-ArgString $ToolArgs @('path', 'file_path', 'filePath')
@@ -162,7 +159,7 @@ try {
             Remove-Item -Force -ErrorAction SilentlyContinue
     }
     elseif ((Test-PrChange -ToolName $toolName -ToolArgs $toolArgs) -and -not (Test-Path -LiteralPath $marker)) {
-        $reason = 'PR skill required: load the `pr` skill with the skill tool (or read its skills/pr/SKILL.md) before creating or updating a pull request, write the PR body with its template, then try again.'
+        $reason = 'PR skill required: load the `pr-description` skill with the skill tool (or read its skills/pr-description/SKILL.md) before creating or updating a pull request, write the PR body with its template, then try again.'
         @{ permissionDecision = 'deny'; permissionDecisionReason = $reason } | ConvertTo-Json -Compress
     }
 }
